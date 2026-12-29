@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="obsidian">#FF090B10</color>
+    <color name="glass_surface">#CC121620</color>
+    <color name="glass_border">#28FFFFFF</color>
+    <color name="text_primary">#FFF3F6FC</color>
+    <color name="text_muted">#B0C8D6EC</color>
+    <color name="accent_pink">#FFFF4D79</color>
+    <color name="accent_indigo">#FF6F95FF</color>
+    <color name="accent_mint">#FF96F2D4</color>
+</resources>

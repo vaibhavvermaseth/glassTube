@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+
+# Android build outputs & signing keys
+android-app/build/
+*.apk
+*.apk.idsig
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pem
+*.pass
+
+# Secrets / environment
+.env
+.env.*
+
+# Local/editor/OS files
+.DS_Store
+*.swp
+*~
+.idea/
+.vscode/
