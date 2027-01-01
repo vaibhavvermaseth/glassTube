@@ -156,6 +156,8 @@ class StreamInfo:
     description: str = ""
     chapters: list[dict] = field(default_factory=list)
     sponsor_segments: list[tuple[float, float, str]] = field(default_factory=list)
+    video_headers: dict[str, str] = field(default_factory=dict)
+    audio_headers: dict[str, str] = field(default_factory=dict)
 
 
 def _base_ydl_opts() -> dict:
@@ -281,11 +283,15 @@ def extract_stream(video_url: str, quality: str = "1080p") -> StreamInfo:
         v_fmt, a_fmt = requested[0], requested[1]
         v_url = v_fmt.get("url", "")
         a_url = a_fmt.get("url", "")
+        v_headers = dict(v_fmt.get("http_headers") or info.get("http_headers") or {})
+        a_headers = dict(a_fmt.get("http_headers") or info.get("http_headers") or {})
         res = f"{v_fmt.get('height', '?')}p"
         vcodec = (v_fmt.get("vcodec") or "").split(".")[0]
     else:
         v_url = info.get("url", "")
         a_url = None
+        v_headers = dict(info.get("http_headers") or {})
+        a_headers = {}
         res = f"{info.get('height', '?')}p"
         vcodec = (info.get('vcodec') or "").split(".")[0]
 
@@ -320,6 +326,8 @@ def extract_stream(video_url: str, quality: str = "1080p") -> StreamInfo:
         description=info.get("description") or "",
         chapters=chapters,
         sponsor_segments=sponsors,
+        video_headers=v_headers,
+        audio_headers=a_headers,
     )
 
 

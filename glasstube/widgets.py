@@ -1,4 +1,4 @@
-"""Reusable, GPU-cheap animated GTK4 + libadwaita widgets for GlassTube."""
+"""Reusable, GPU-cheap claymorphic GTK4 + libadwaita widgets for GlassTube."""
 
 from __future__ import annotations
 
@@ -15,13 +15,14 @@ from gi.repository import Adw, Gdk, GLib, Gtk, Pango
 
 from .youtube_api import VideoItem, download_thumbnail, run_async
 
-_AVATAR_GRADIENTS = [
-    ("#ff5588", "#8f65ff"),
-    ("#4f8cff", "#3bd1c8"),
-    ("#ff8a4c", "#ff4f79"),
-    ("#63c7ff", "#6e7dff"),
-    ("#45d483", "#2d9cdb"),
-    ("#c56cff", "#ff689b"),
+# Solid matte M3 Expressive clay tones (zero gradients).
+_AVATAR_COLORS = [
+    "#d9534f",  # matte coral red
+    "#3b7dd8",  # matte cobalt blue
+    "#2e9b70",  # matte sage green
+    "#d48236",  # matte amber clay
+    "#7c66c7",  # matte iris purple
+    "#2e8fa8",  # matte teal slate
 ]
 
 
@@ -35,21 +36,21 @@ def fade_in(widget: Gtk.Widget, duration_ms: int = 190, start_opacity: float = 0
 
 
 def apply_avatar_style(lbl: Gtk.Label, name: str, large: bool = False) -> None:
-    """Apply deterministic initial & gradient color to an avatar label."""
+    """Apply deterministic initial & solid matte clay color to an avatar label."""
     letter = (name.strip()[:1] or "Y").upper()
     lbl.set_label(letter)
     digest = int(hashlib.blake2b(name.encode("utf-8"), digest_size=2).hexdigest(), 16)
-    c1, c2 = _AVATAR_GRADIENTS[digest % len(_AVATAR_GRADIENTS)]
+    color = _AVATAR_COLORS[digest % len(_AVATAR_COLORS)]
     cls = "channel-avatar-lg" if large else "channel-avatar"
     provider = Gtk.CssProvider()
     provider.load_from_string(
-        f".{cls} {{ background: linear-gradient(135deg, {c1}, {c2}); }}"
+        f".{cls} {{ background-image: none; background-color: {color}; }}"
     )
     lbl.get_style_context().add_provider(provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
 
 def make_channel_avatar(name: str, large: bool = False) -> Gtk.Label:
-    """Generate a crisp initial avatar pill with a deterministic color gradient."""
+    """Generate a tactile circular avatar pill with a deterministic solid color."""
     cls = "channel-avatar-lg" if large else "channel-avatar"
     lbl = Gtk.Label()
     lbl.add_css_class(cls)
@@ -76,28 +77,76 @@ def load_thumb_fade(pic: Gtk.Picture, url: str, video_id: str) -> None:
     run_async(lambda: download_thumbnail(url, video_id), _apply)
 
 
+class Thumb16x9(Gtk.Widget):
+    """Exact full-bleed 16:9 HEIGHT_FOR_WIDTH container that never letterboxes."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.set_hexpand(True)
+        self.set_halign(Gtk.Align.FILL)
+        self.set_valign(Gtk.Align.FILL)
+        self._child: Optional[Gtk.Widget] = None
+
+    def set_child(self, child: Optional[Gtk.Widget]) -> None:
+        if self._child is not None:
+            self._child.unparent()
+        self._child = child
+        if child is not None:
+            child.set_parent(self)
+
+    def do_get_request_mode(self) -> Gtk.SizeRequestMode:
+        return Gtk.SizeRequestMode.HEIGHT_FOR_WIDTH
+
+    def do_measure(self, orientation: Gtk.Orientation, for_size: int) -> tuple[int, int, int, int]:
+        if orientation == Gtk.Orientation.HORIZONTAL:
+            return 220, 320, -1, -1
+        w = for_size if for_size > 0 else 320
+        h = max(124, int(round(w * 9.0 / 16.0)))
+        return h, h, -1, -1
+
+    def do_size_allocate(self, width: int, height: int, baseline: int) -> None:
+        if self._child is not None and self._child.should_layout():
+            self._child.allocate(width, height, baseline, None)
+
+    def do_dispose(self) -> None:
+        if self._child is not None:
+            self._child.unparent()
+            self._child = None
+        Gtk.Widget.do_dispose(self)
+
+
 def make_video_card(item: VideoItem, on_play: Callable[[VideoItem], None], animate_delay_ms: int = 0) -> Gtk.Widget:
-    """Build a polished 16:9 Liquid Glass video card with hover play indicator."""
+    """Build a YouTube-style full-bleed 16:9 claymorphic video card."""
     btn = Gtk.Button()
     btn.add_css_class("glass-card")
-    btn.set_size_request(264, -1)
+    btn.set_hexpand(True)
+    btn.set_halign(Gtk.Align.FILL)
+    btn.set_valign(Gtk.Align.START)
     btn.set_cursor_from_name("pointer")
     btn.connect("clicked", lambda *_: on_play(item))
 
-    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+    box.set_hexpand(True)
+    box.set_halign(Gtk.Align.FILL)
     btn.set_child(box)
 
+    # Full-bleed 16:9 thumbnail frame — stretches edge-to-edge with zero side bars.
     overlay = Gtk.Overlay()
     overlay.add_css_class("thumb-frame")
     overlay.set_overflow(Gtk.Overflow.HIDDEN)
+    overlay.set_hexpand(True)
+    overlay.set_halign(Gtk.Align.FILL)
 
-    aspect = Gtk.AspectFrame.new(0.5, 0.5, 16.0 / 9.0, False)
-    aspect.set_size_request(246, 138)
+    thumb_box = Thumb16x9()
     pic = Gtk.Picture()
     pic.set_content_fit(Gtk.ContentFit.COVER)
     pic.set_can_shrink(True)
-    aspect.set_child(pic)
-    overlay.set_child(aspect)
+    pic.set_hexpand(True)
+    pic.set_vexpand(True)
+    pic.set_halign(Gtk.Align.FILL)
+    pic.set_valign(Gtk.Align.FILL)
+    thumb_box.set_child(pic)
+    overlay.set_child(thumb_box)
 
     # Center hover play pill (fades & scales in via CSS transform/opacity)
     play_pill = Gtk.Box()
@@ -122,8 +171,13 @@ def make_video_card(item: VideoItem, on_play: Callable[[VideoItem], None], anima
 
     box.append(overlay)
 
-    # Info row: avatar + title/meta
-    info_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=9)
+    # Info row: avatar + 2-line title + channel/views
+    info_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+    info_row.set_hexpand(True)
+    info_row.set_margin_start(2)
+    info_row.set_margin_end(2)
+    info_row.set_margin_bottom(2)
+
     avatar = make_channel_avatar(item.channel)
     avatar.set_valign(Gtk.Align.START)
     info_row.append(avatar)
@@ -133,13 +187,16 @@ def make_video_card(item: VideoItem, on_play: Callable[[VideoItem], None], anima
     title = Gtk.Label(label=item.title, xalign=0, wrap=True)
     title.add_css_class("card-title")
     title.set_lines(2)
+    title.set_max_width_chars(24)
     title.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
     title.set_ellipsize(Pango.EllipsizeMode.END)
+    title.set_hexpand(True)
     text_col.append(title)
 
     meta_txt = item.channel if not item.views_str else f"{item.channel}  •  {item.views_str}"
     meta = Gtk.Label(label=meta_txt, xalign=0)
     meta.add_css_class("card-meta")
+    meta.set_max_width_chars(26)
     meta.set_ellipsize(Pango.EllipsizeMode.END)
     text_col.append(meta)
 
@@ -159,9 +216,10 @@ def make_video_card(item: VideoItem, on_play: Callable[[VideoItem], None], anima
 
 
 def make_queue_card(item: VideoItem, on_play: Callable[[VideoItem], None], animate_delay_ms: int = 0) -> Gtk.Widget:
-    """Build a compact horizontal Up Next card with smooth hover slide."""
+    """Build a compact horizontal claymorphic Up Next card with smooth hover slide."""
     btn = Gtk.Button()
     btn.add_css_class("queue-card")
+    btn.set_hexpand(True)
     btn.set_cursor_from_name("pointer")
     btn.connect("clicked", lambda *_: on_play(item))
 
@@ -171,10 +229,11 @@ def make_queue_card(item: VideoItem, on_play: Callable[[VideoItem], None], anima
     overlay = Gtk.Overlay()
     overlay.add_css_class("thumb-frame")
     overlay.set_overflow(Gtk.Overflow.HIDDEN)
-    overlay.set_size_request(126, 71)
+    overlay.set_size_request(132, 74)
     pic = Gtk.Picture()
     pic.set_content_fit(Gtk.ContentFit.COVER)
-    pic.set_size_request(126, 71)
+    pic.set_can_shrink(True)
+    pic.set_size_request(132, 74)
     overlay.set_child(pic)
 
     dur = Gtk.Label(label=item.duration_str)
@@ -192,6 +251,7 @@ def make_queue_card(item: VideoItem, on_play: Callable[[VideoItem], None], anima
     lbl = Gtk.Label(label=item.title, xalign=0, wrap=True)
     lbl.add_css_class("card-title")
     lbl.set_lines(2)
+    lbl.set_max_width_chars(20)
     lbl.set_ellipsize(Pango.EllipsizeMode.END)
     ch = Gtk.Label(label=item.channel, xalign=0)
     ch.add_css_class("card-meta")
@@ -214,25 +274,45 @@ def make_queue_card(item: VideoItem, on_play: Callable[[VideoItem], None], anima
 
 
 def make_skeleton_card() -> Gtk.Widget:
-    """Subtle loading placeholder card while feeds fetch."""
+    """Solid matte clay loading placeholder matching the 16:9 YouTube card grid."""
     card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
     card.add_css_class("skeleton-card")
-    card.set_size_request(264, -1)
+    card.set_hexpand(True)
+    card.set_halign(Gtk.Align.FILL)
+    card.set_valign(Gtk.Align.START)
 
+    thumb_box = Thumb16x9()
     thumb = Gtk.Box()
     thumb.add_css_class("skeleton-thumb")
-    thumb.set_size_request(246, 138)
-    card.append(thumb)
+    thumb.set_hexpand(True)
+    thumb.set_vexpand(True)
+    thumb_box.set_child(thumb)
+    card.append(thumb_box)
 
+    info_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+    info_row.set_margin_start(2)
+    info_row.set_margin_end(2)
+    info_row.set_margin_bottom(2)
+
+    av = Gtk.Box()
+    av.add_css_class("skeleton-avatar")
+    av.set_valign(Gtk.Align.START)
+    info_row.append(av)
+
+    lines = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    lines.set_hexpand(True)
+    lines.set_valign(Gtk.Align.CENTER)
     line1 = Gtk.Box()
     line1.add_css_class("skeleton-line")
-    line1.set_margin_end(26)
-    card.append(line1)
-
+    line1.set_margin_end(20)
     line2 = Gtk.Box()
     line2.add_css_class("skeleton-line-short")
-    line2.set_margin_end(96)
-    card.append(line2)
+    line2.set_margin_end(72)
+    lines.append(line1)
+    lines.append(line2)
+    info_row.append(lines)
+
+    card.append(info_row)
     return card
 
 
@@ -240,7 +320,7 @@ def make_shortcuts_popover() -> Gtk.Popover:
     """Crisp keyboard shortcuts guide popover."""
     pop = Gtk.Popover()
     pop.add_css_class("glass-popover")
-    grid = Gtk.Grid(column_spacing=18, row_spacing=7)
+    grid = Gtk.Grid(column_spacing=18, row_spacing=8)
     rows = [
         ("Space / K", "Play / Pause"),
         ("← / →", "Seek ±5s"),

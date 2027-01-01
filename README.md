@@ -5,23 +5,32 @@
 <h1 align="center">GlassTube</h1>
 
 <p align="center">
-  Lightweight, ad-free Liquid Glass YouTube players for Linux (GTK4 / libadwaita / GStreamer / yt-dlp) and Android.
+  Lightweight, ad-free Dark Claymorphism YouTube players for Linux (GTK4 / libadwaita / GStreamer / yt-dlp) and Android — <strong>v0.9.0.0</strong>.
 </p>
+
+---
+
+## What's New in v0.9.0.0
+- **YouTube-style Recommendation Grid:** Responsive homogeneous multi-column Home/Search grid with edge-to-edge 16:9 thumbnails, clean duration pills, matte channel avatars, and zero side letterboxing.
+- **Google Dark Claymorphism UI (Zero Gradients):** Rebuilt the palette around solid matte mid-tone slate surfaces (`#171A21` / `#1E222B` / `#242934`) with double inner highlights/volume shadows, puffy rounded cards (`22px` radius), solid crimson `#E5484D` primary accent, and high-contrast `#F1F3F7` active filter chips. All gradients removed across desktop CSS, avatars, SVG icon, and Android UI.
+- **Desktop Seeking & Timeline Fixes:** Fixed `J`/`L`, `←`/`→`, timeline scrubbing, SponsorBlock auto-skip, and speed changes on H.264 fMP4 streams using RAM ring buffers (`16 MB` video / `8 MB` audio), `Gst.CLOCK_TIME_NONE` (`stop=-1`), `FLUSH | ACCURATE` seeking, `yt-dlp` `http_headers` forwarding, `CAPTURE`-phase keyboard shortcuts, and debounced `value-changed` slider seeking.
+- **Broken Icon Fix:** Replaced missing `fire-symbolic` with `starred-symbolic` for Trending.
 
 ---
 
 ## Features
 
-### Linux Desktop (`glasstube/`)
-- Native **GTK4 + libadwaita** UI with smooth GPU-cheap animations and a dark Liquid Glass theme.
+### Linux Desktop (`glasstube/` v0.9.0.0)
+- Native **GTK4 + libadwaita** UI with smooth GPU-cheap animations and a solid Dark Claymorphism theme.
 - **Ad-free dual-stream playback** via `yt-dlp` and GStreamer (`glsinkbin` → `gtk4paintablesink`).
 - Automatic decoder selection: prefers hardware **VA-API / `avdec_h264`** when available (sets `LIBVA_DRIVER_NAME=i965` automatically if the Intel Sandy Bridge driver is present) and falls back to VP9 otherwise.
+- Reliable seeking (`J`/`L` ±10s, `←`/`→` ±5s, clickable/draggable timeline bar, chapters, rapid-tap accumulation).
 - **SponsorBlock** auto-skip toggle (stored locally).
 - **On-device library**: Watch History, Saved videos, and local Subscriptions in `~/.local/share/glasstube/library.json` — no account login required.
-- Chapters strip, expandable description, playback speed popover, hover volume reveal, edge-to-edge fullscreen, **`'`** fullscreen + controls lock, and optional external `mpv` launch.
 
-### Android (`android-app/`, app version `1.6.1`)
+### Android (`android-app/`, v0.9.0.0)
 - Minimal, zero-dependency Java Android app (`minSdk 26`, `targetSdk 36`).
+- Solid Dark Claymorphism color palette (zero gradients) matching Desktop.
 - Network-level and DOM ad/telemetry blocking (`AdBlocker.java` + `Scripts.java`).
 - **SponsorBlock** auto-skip integration.
 - **Non-pausing Picture-in-Picture (PiP)** with an on/off toggle in Settings and Previous / Play-Pause / Next controls.
@@ -76,7 +85,7 @@ KEYSTORE=/path/to/release.jks \
 KEY_ALIAS=your-alias \
 KEYSTORE_PASS='...' \
 KEY_PASS='...' \
-APK_NAME=GlassTube-v1.0.0.apk \
+APK_NAME=GlassTube-v0.9.0.0.apk \
 ./build_apk.sh
 ```
 

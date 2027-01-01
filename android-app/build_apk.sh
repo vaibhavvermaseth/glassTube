@@ -44,8 +44,8 @@ mkdir -p "$OUT/classes" "$OUT/dex" "$OUT/gen"
   --java "$OUT/gen" \
   --min-sdk-version 26 \
   --target-sdk-version 36 \
-  --version-code 8 \
-  --version-name 1.6.1 \
+  --version-code 9 \
+  --version-name 0.9.0.0 \
   -R "$OUT/res.zip" \
   --auto-add-overlay
 

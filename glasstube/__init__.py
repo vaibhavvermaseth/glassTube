@@ -1,3 +1,3 @@
 """GlassTube - Native GTK4 + libadwaita + GStreamer + yt-dlp YouTube player."""
 
-__version__ = "1.0.0"
+__version__ = "0.9.0.0"

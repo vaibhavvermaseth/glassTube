@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -32,6 +33,8 @@ class GstVideoPlayer:
         self._duration_sec: float = 0.0
         self._volume: float = 1.0
         self._muted: bool = False
+        self._pending_seek_target: Optional[float] = None
+        self._pending_seek_until: float = 0.0
         self._on_eos: Optional[Callable[[], None]] = None
         self._on_error: Optional[Callable[[str], None]] = None
         self._on_buffering: Optional[Callable[[int], None]] = None
@@ -67,8 +70,37 @@ class GstVideoPlayer:
         self._is_playing = False
         self._buffering_paused = False
         self._duration_sec = 0.0
+        self._pending_seek_target = None
+        self._pending_seek_until = 0.0
 
-    def load(self, video_url: str, audio_url: Optional[str] = None) -> None:
+    @staticmethod
+    def _configure_http_source(_bin: Gst.Element, elem: Gst.Element, headers: dict[str, str]) -> None:
+        if not headers:
+            return
+        try:
+            ua = headers.get("User-Agent")
+            if ua and elem.find_property("user-agent") is not None:
+                elem.set_property("user-agent", ua)
+            if elem.find_property("extra-headers") is not None:
+                extra = Gst.Structure.new_empty("extra-headers")
+                has_extra = False
+                for k, v in headers.items():
+                    if k.lower() in ("user-agent", "host", "range", "connection", "content-length"):
+                        continue
+                    extra.set_value(k, str(v))
+                    has_extra = True
+                if has_extra:
+                    elem.set_property("extra-headers", extra)
+        except Exception:
+            pass
+
+    def load(
+        self,
+        video_url: str,
+        audio_url: Optional[str] = None,
+        video_headers: Optional[dict[str, str]] = None,
+        audio_headers: Optional[dict[str, str]] = None,
+    ) -> None:
         if not video_url.startswith(("http://", "https://")):
             raise ValueError("Unsupported video stream scheme.")
         if audio_url is not None and not audio_url.startswith(("http://", "https://")):
@@ -125,6 +157,11 @@ class GstVideoPlayer:
         v_src = Gst.ElementFactory.make("uridecodebin", "vsrc")
         v_src.set_property("uri", video_url)
         v_src.set_property("buffer-duration", 2 * Gst.SECOND)
+        # RAM ring buffer enables random-access range seeking in qtdemux for YouTube fMP4 streams
+        # without writing video files to disk.
+        v_src.set_property("ring-buffer-max-size", 16 * 1024 * 1024)
+        if video_headers:
+            v_src.connect("source-setup", self._configure_http_source, video_headers)
         pipe.add(v_src)
 
         if audio_url:
@@ -132,6 +169,9 @@ class GstVideoPlayer:
             a_src = Gst.ElementFactory.make("uridecodebin", "asrc")
             a_src.set_property("uri", audio_url)
             a_src.set_property("buffer-duration", 2 * Gst.SECOND)
+            a_src.set_property("ring-buffer-max-size", 8 * 1024 * 1024)
+            if audio_headers:
+                a_src.connect("source-setup", self._configure_http_source, audio_headers)
             pipe.add(a_src)
             a_src.connect("pad-added", self._on_pad_added, None, a_queue)
         else:
@@ -230,35 +270,71 @@ class GstVideoPlayer:
             self._duration_sec = dur / Gst.SECOND
         return self._duration_sec
 
-    def seek(self, seconds: float) -> None:
+    def is_seek_pending(self) -> bool:
+        if self._pending_seek_target is None:
+            return False
+        if time.monotonic() >= self._pending_seek_until:
+            self._pending_seek_target = None
+            return False
+        pos = self.get_position()
+        if abs(pos - self._pending_seek_target) < 1.5:
+            self._pending_seek_target = None
+            return False
+        return True
+
+    def get_seek_base_position(self) -> float:
+        if self.is_seek_pending() and self._pending_seek_target is not None:
+            return self._pending_seek_target
+        return self.get_position()
+
+    def seek(self, seconds: float) -> bool:
         if not self.pipeline:
-            return
+            return False
+        dur = self.get_duration()
         target = max(0.0, seconds)
+        if dur > 0:
+            target = min(target, max(0.0, dur - 0.5))
         pos_ns = int(target * Gst.SECOND)
-        self.pipeline.seek(
+        self._pending_seek_target = target
+        self._pending_seek_until = time.monotonic() + 2.5
+        ok = self.pipeline.seek(
             self._rate,
             Gst.Format.TIME,
-            Gst.SeekFlags.FLUSH | Gst.SeekFlags.KEY_UNIT,
+            Gst.SeekFlags.FLUSH | Gst.SeekFlags.ACCURATE,
             Gst.SeekType.SET,
             pos_ns,
             Gst.SeekType.NONE,
-            0,
+            -1,
         )
+        if not ok:
+            ok = self.pipeline.seek(
+                self._rate,
+                Gst.Format.TIME,
+                Gst.SeekFlags.FLUSH | Gst.SeekFlags.KEY_UNIT,
+                Gst.SeekType.SET,
+                pos_ns,
+                Gst.SeekType.NONE,
+                -1,
+            )
+        if not ok:
+            self._pending_seek_target = None
+            self._pending_seek_until = 0.0
+        return ok
 
-    def set_rate(self, rate: float) -> None:
+    def set_rate(self, rate: float) -> bool:
         if not self.pipeline:
-            return
+            return False
         self._rate = rate
-        pos = self.get_position()
-        pos_ns = int(pos * Gst.SECOND)
-        self.pipeline.seek(
+        pos = self.get_seek_base_position()
+        pos_ns = int(max(0.0, pos) * Gst.SECOND)
+        return self.pipeline.seek(
             rate,
             Gst.Format.TIME,
             Gst.SeekFlags.FLUSH | Gst.SeekFlags.ACCURATE,
             Gst.SeekType.SET,
             pos_ns,
             Gst.SeekType.NONE,
-            0,
+            -1,
         )
 
     def set_volume(self, vol: float) -> None:

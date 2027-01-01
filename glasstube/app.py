@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import time
 from pathlib import Path
 from typing import Optional
 
@@ -73,6 +74,9 @@ class GlassTubeWindow(Adw.ApplicationWindow):
         self._toast_hide_id: int = 0
         self._pulse_id: int = 0
         self._vol_hide_id: int = 0
+        self._seek_commit_id: int = 0
+        self._seek_drag_until: float = 0.0
+        self._updating_seek_ui: bool = False
         self._desc_expanded: bool = False
         self._load_token: int = 0
         self._controls_locked: bool = False
@@ -235,7 +239,7 @@ class GlassTubeWindow(Adw.ApplicationWindow):
 
         add_section("DISCOVER", [
             ("Home", "go-home-symbolic"),
-            ("Trending", "fire-symbolic"),
+            ("Trending", "starred-symbolic"),
             ("Music", "audio-x-generic-symbolic"),
             ("Tech", "computer-symbolic"),
             ("Gaming", "input-gaming-symbolic"),
@@ -312,16 +316,31 @@ class GlassTubeWindow(Adw.ApplicationWindow):
 
         self.flow = Gtk.FlowBox()
         self.flow.set_valign(Gtk.Align.START)
-        self.flow.set_max_children_per_line(4)
-        self.flow.set_min_children_per_line(1)
-        self.flow.set_column_spacing(16)
-        self.flow.set_row_spacing(16)
+        self.flow.set_halign(Gtk.Align.FILL)
+        self.flow.set_hexpand(True)
+        self.flow.set_homogeneous(True)
+        self.flow.set_max_children_per_line(3)
+        self.flow.set_min_children_per_line(3)
+        self.flow.set_column_spacing(10)
+        self.flow.set_row_spacing(14)
         self.flow.set_selection_mode(Gtk.SelectionMode.NONE)
-        self.flow.set_margin_bottom(24)
+        self.flow.set_margin_bottom(28)
         scroll.set_child(self.flow)
         browse_box.append(scroll)
+        self.connect("notify::default-width", self._update_grid_columns)
+        self.connect("notify::maximized", self._update_grid_columns)
+        self.connect("notify::fullscreened", self._update_grid_columns)
+        GLib.timeout_add(250, self._update_grid_columns)
 
         self.main_stack.add_named(browse_box, "browse")
+
+    def _update_grid_columns(self, *_args) -> bool:
+        w = self.get_width() or self.get_default_size()[0] or 1260
+        cols = 4 if w >= 1580 else (3 if w >= 980 else 2)
+        if self.flow.get_max_children_per_line() != cols:
+            self.flow.set_min_children_per_line(cols)
+            self.flow.set_max_children_per_line(cols)
+        return False
 
     def _build_watch_page(self) -> None:
         self.watch_scroll = Gtk.ScrolledWindow()
@@ -428,7 +447,9 @@ class GlassTubeWindow(Adw.ApplicationWindow):
         self.seek_scale.add_css_class("glass-scale")
         self.seek_scale.set_draw_value(False)
         self.seek_scale.set_hexpand(True)
-        self.seek_scale.connect("change-value", self._on_seek_drag)
+        self.seek_scale.set_can_focus(False)
+        self.seek_scale.set_cursor_from_name("pointer")
+        self.seek_scale.connect("value-changed", self._on_seek_value_changed)
         self.time_tot = Gtk.Label(label="0:00")
         self.time_tot.add_css_class("time-label")
         seek_row.append(self.time_cur)
@@ -487,6 +508,7 @@ class GlassTubeWindow(Adw.ApplicationWindow):
         self.vol_scale.add_css_class("glass-vol")
         self.vol_scale.set_value(1.0)
         self.vol_scale.set_draw_value(False)
+        self.vol_scale.set_can_focus(False)
         self.vol_scale.set_size_request(82, -1)
         self.vol_scale.connect("value-changed", lambda s: self.player.set_volume(s.get_value()))
         self.vol_revealer.set_child(self.vol_scale)
@@ -635,6 +657,7 @@ class GlassTubeWindow(Adw.ApplicationWindow):
 
     def _bind_shortcuts(self) -> None:
         ctrl = Gtk.EventControllerKey()
+        ctrl.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         ctrl.connect("key-pressed", self._on_key_pressed)
         self.add_controller(ctrl)
 
@@ -706,7 +729,7 @@ class GlassTubeWindow(Adw.ApplicationWindow):
         self.load_bar.pulse()
         return True
 
-    def _show_skeletons(self, count: int = 8) -> None:
+    def _show_skeletons(self, count: int = 9) -> None:
         self._clear_flow()
         for _ in range(count):
             self.flow.append(make_skeleton_card())
@@ -763,12 +786,12 @@ class GlassTubeWindow(Adw.ApplicationWindow):
                 self._populate_grid([])
                 return
             query = " OR ".join(s["channel"] for s in subs[:5])
-            self._show_skeletons(8)
+            self._show_skeletons(9)
             self._set_loading(True)
             run_async(lambda: search_videos(query, limit=18), self._on_feed_loaded, self._on_feed_error)
             return
 
-        self._show_skeletons(8)
+        self._show_skeletons(9)
         self._set_loading(True)
         run_async(lambda: fetch_feed(name), self._on_feed_loaded, self._on_feed_error)
 
@@ -789,7 +812,7 @@ class GlassTubeWindow(Adw.ApplicationWindow):
         self._show_browse()
         self.browse_title.set_label(f"Results for “{q}”")
         self.browse_sub.set_label("Searching YouTube without ads or tracking...")
-        self._show_skeletons(8)
+        self._show_skeletons(9)
         self._set_loading(True)
         run_async(lambda: search_videos(q, limit=20), self._on_feed_loaded, self._on_feed_error)
 
@@ -825,6 +848,7 @@ class GlassTubeWindow(Adw.ApplicationWindow):
         if self.is_fullscreen:
             self._toggle_fullscreen()
         self._load_token += 1
+        self._cancel_seek_drag()
         self.player.stop()
         self._set_loading(False)
         self.video_spinner.stop()
@@ -858,6 +882,7 @@ class GlassTubeWindow(Adw.ApplicationWindow):
         self._set_loading(True)
         self._desc_expanded = False
         self._skipped_segments.clear()
+        self._cancel_seek_drag()
         self._hide_hud_now()
         self._refresh_queue_ui(item)
 
@@ -914,13 +939,18 @@ class GlassTubeWindow(Adw.ApplicationWindow):
                 cb = Gtk.Button(label=f"{_fmt_time(c['start'])}  {c['title'][:28]}")
                 cb.add_css_class("chapter-pill")
                 cb.set_cursor_from_name("pointer")
-                cb.connect("clicked", lambda _b, ts=c["start"]: self.player.seek(ts))
+                cb.connect("clicked", lambda _b, ts=c["start"]: self._seek_to(ts))
                 self.chapters_box.append(cb)
             self.chapters_scroll.set_visible(True)
         else:
             self.chapters_scroll.set_visible(False)
 
-        self.player.load(stream.video_url, stream.audio_url)
+        self.player.load(
+            stream.video_url,
+            stream.audio_url,
+            video_headers=stream.video_headers,
+            audio_headers=stream.audio_headers,
+        )
         self.picture.set_paintable(self.player.paintable)
         self._hide_hud_now()
         self._show_toast(f"Playing {stream.resolution} ({stream.codec}) • Ad-Free")
@@ -967,26 +997,76 @@ class GlassTubeWindow(Adw.ApplicationWindow):
             pos = self.player.get_position()
             dur = self.player.get_duration()
             if dur > 0:
-                self.seek_scale.set_range(0, dur)
-                self.seek_scale.set_value(pos)
-                self.time_cur.set_label(_fmt_time(pos))
+                is_user_scrubbing = time.monotonic() < self._seek_drag_until or bool(self._seek_commit_id)
+                if not is_user_scrubbing:
+                    self._set_seek_scale_ui(pos, dur)
+                    if not self.player.is_seek_pending():
+                        self.time_cur.set_label(_fmt_time(pos))
                 self.time_tot.set_label(_fmt_time(dur))
 
-            if self.current_stream and self.sb_switch.get_active():
+            if (
+                self.current_stream
+                and self.sb_switch.get_active()
+                and not is_user_scrubbing
+                and not self.player.is_seek_pending()
+            ):
                 for start, end, cat in self.current_stream.sponsor_segments:
                     if start <= pos < end - 0.5 and (start, end) not in self._skipped_segments:
                         self._skipped_segments.add((start, end))
-                        self.player.seek(end)
-                        self._show_toast(f"Skipped {cat} (+{int(end - start)}s)")
+                        self._seek_to(end, toast=f"Skipped {cat} (+{int(end - start)}s)")
                         break
         return True
 
-    def _on_seek_drag(self, _scale, _scroll, value: float) -> bool:
-        self.player.seek(value)
+    def _set_seek_scale_ui(self, pos: float, dur: float = 0.0) -> None:
+        self._updating_seek_ui = True
+        try:
+            if dur > 0:
+                self.seek_scale.set_range(0, dur)
+            self.seek_scale.set_value(pos)
+        finally:
+            self._updating_seek_ui = False
+
+    def _cancel_seek_drag(self) -> None:
+        if self._seek_commit_id:
+            GLib.source_remove(self._seek_commit_id)
+            self._seek_commit_id = 0
+        self._seek_drag_until = 0.0
+
+    def _on_seek_value_changed(self, scale: Gtk.Scale) -> None:
+        if self._updating_seek_ui or self.player.pipeline is None:
+            return
+        value = scale.get_value()
+        dur = self.player.get_duration()
+        clamped = max(0.0, min(value, dur)) if dur > 0 else max(0.0, value)
+        self.time_cur.set_label(_fmt_time(clamped))
+        self._seek_drag_until = time.monotonic() + 0.45
+        self._show_hud()
+        if self._seek_commit_id:
+            GLib.source_remove(self._seek_commit_id)
+        self._seek_commit_id = GLib.timeout_add(90, self._commit_debounced_seek, clamped)
+
+    def _commit_debounced_seek(self, target: float) -> bool:
+        self._seek_commit_id = 0
+        self._seek_drag_until = 0.0
+        self._seek_to(target)
         return False
 
+    def _seek_to(self, target: float, toast: Optional[str] = None) -> None:
+        dur = self.player.get_duration()
+        clamped = max(0.0, target)
+        if dur > 0:
+            clamped = min(clamped, max(0.0, dur - 0.5))
+        self._set_seek_scale_ui(clamped, dur)
+        self.time_cur.set_label(_fmt_time(clamped))
+        ok = self.player.seek(clamped)
+        if toast and ok:
+            self._show_toast(toast)
+        elif not ok and self.player.pipeline is not None:
+            self._show_toast("Seek unavailable for this stream")
+
     def _seek_rel(self, delta: float) -> None:
-        self.player.seek(self.player.get_position() + delta)
+        target = self.player.get_seek_base_position() + delta
+        self._seek_to(target, toast=f"» +{int(delta)}s" if delta > 0 else f"« {int(delta)}s")
         self._show_hud()
 
     def _toggle_mute(self) -> None:
@@ -1096,6 +1176,8 @@ class GlassTubeWindow(Adw.ApplicationWindow):
 
     def _hide_hud(self) -> bool:
         self._hud_hide_id = 0
+        if time.monotonic() < self._seek_drag_until or self._seek_commit_id:
+            return False
         if self.player._is_playing and not self.speed_btn.get_active():
             self.hud_revealer.set_reveal_child(False)
             self.top_hud_revealer.set_reveal_child(False)
@@ -1199,6 +1281,7 @@ class GlassTubeWindow(Adw.ApplicationWindow):
     def _on_close(self, *_args) -> bool:
         if self._pulse_id:
             GLib.source_remove(self._pulse_id)
+        self._cancel_seek_drag()
         self.player.stop()
         return False
 

@@ -259,11 +259,11 @@ public class MainActivity extends Activity {
         });
 
         rootLayout = new FrameLayout(this);
-        rootLayout.setBackgroundColor(Color.parseColor("#090B10"));
+        rootLayout.setBackgroundColor(Color.parseColor("#171A21"));
         setContentView(rootLayout);
 
         webView = new BackgroundWebView(this);
-        webView.setBackgroundColor(Color.parseColor("#090B10"));
+        webView.setBackgroundColor(Color.parseColor("#171A21"));
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         configureWebView(webView);
         rootLayout.addView(webView, new FrameLayout.LayoutParams(
@@ -660,7 +660,7 @@ public class MainActivity extends Activity {
     private void buildSettingsPage() {
         settingsPage = new LinearLayout(this);
         settingsPage.setOrientation(LinearLayout.VERTICAL);
-        settingsPage.setBackgroundColor(Color.parseColor("#FA090B10"));
+        settingsPage.setBackgroundColor(Color.parseColor("#FA171A21"));
         settingsPage.setVisibility(View.GONE);
         settingsPage.setClickable(true);
         settingsPage.setElevation(dp(20));
@@ -824,7 +824,7 @@ public class MainActivity extends Activity {
         });
 
         addSectionHeader(settingsContent, "ABOUT");
-        addInfoRow(settingsContent, "GlassTube Android v1.6.1", "Network + JS AdBlock Active  •  No-login Local Playlists  •  Non-pausing PiP & Lock-Screen Media Controls");
+        addInfoRow(settingsContent, "GlassTube Android v0.9.0.0", "Network + JS AdBlock Active  •  No-login Local Playlists  •  Non-pausing PiP & Lock-Screen Media Controls");
     }
 
     // ───────────────────────────── Dedicated Local Playlists Page ─────────────────────────────
@@ -832,7 +832,7 @@ public class MainActivity extends Activity {
     private void buildPlaylistsPage() {
         playlistsPage = new LinearLayout(this);
         playlistsPage.setOrientation(LinearLayout.VERTICAL);
-        playlistsPage.setBackgroundColor(Color.parseColor("#FA090B10"));
+        playlistsPage.setBackgroundColor(Color.parseColor("#FA171A21"));
         playlistsPage.setVisibility(View.GONE);
         playlistsPage.setClickable(true);
         playlistsPage.setElevation(dp(20));
